@@ -11,16 +11,18 @@
     <h1>Outfit Stylist</h1>
 
     <section class="card">
-      <h2>1. Standort & Wetter</h2>
+      <h2>1. Standort &amp; Wetter</h2>
       <button id="btn-weather" type="button">Wetter an meinem Standort laden</button>
       <p id="weather-output">Noch kein Wetter geladen.</p>
     </section>
 
     <section class="card">
-      <h2>2. Gesicht & Hautton (Profil)</h2>
+      <h2>2. Gesicht &amp; Hautton (Profil)</h2>
       <input id="face-input" type="file" accept="image/*" capture="user" />
       <label for="skin-notes">Hautton / Farbtyp-Notiz:</label>
-      <input id="skin-notes" type="text" placeholder="z. B. warm-olive, Erd- & Schwarztöne passen gut" />
+      <input id="skin-notes" type="text" placeholder="z. B. warm, oliv, dunkle Haare" />
+      <label for="preferred-colors">Bevorzugte Farben (durch Komma getrennt):</label>
+      <input id="preferred-colors" type="text" placeholder="z. B. schwarz, olive, beige, navy" />
       <button id="btn-save-profile" type="button">Profil lokal speichern</button>
       <p id="profile-status"></p>
     </section>
@@ -29,8 +31,38 @@
       <h2>3. Kleiderschrank</h2>
       <input id="cloth-input" type="file" accept="image/*" capture="environment" />
       <input id="cloth-label" type="text" placeholder="z. B. Schwarzer Hoodie" />
+
+      <label for="cloth-category">Kategorie:</label>
+      <select id="cloth-category">
+        <option value="top">Oberteil</option>
+        <option value="bottom">Hose</option>
+        <option value="outerwear">Jacke / Überwurf</option>
+        <option value="shoes">Schuhe</option>
+      </select>
+
+      <label for="cloth-warmth">Wärmegrad:</label>
+      <select id="cloth-warmth">
+        <option value="light">Leicht (warmes Wetter)</option>
+        <option value="medium" selected>Mittel (mild / Übergang)</option>
+        <option value="warm">Warm (kaltes Wetter)</option>
+      </select>
+
+      <label for="cloth-weather-proof">Wetterschutz:</label>
+      <select id="cloth-weather-proof">
+        <option value="normal" selected>Normal</option>
+        <option value="rain">Regenfest / Wasserabweisend</option>
+        <option value="wind">Winddicht</option>
+      </select>
+
+      <input id="cloth-color" type="text" placeholder="Farbe (z. B. schwarz, grau, blau)" />
       <button id="btn-add-cloth" type="button">Teil hinzufügen</button>
       <div id="wardrobe-grid" class="grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>4. Tages-Outfit</h2>
+      <button id="btn-generate-outfit" type="button">Outfit für heute vorschlagen</button>
+      <div id="outfit-result">Noch kein Outfit generiert.</div>
     </section>
   </main>
 
