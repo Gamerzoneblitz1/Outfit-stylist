@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Outfit Stylist</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="container">
+    <h1>Outfit Stylist</h1>
+
+    <section class="card">
+      <h2>1. Standort & Wetter</h2>
+      <button id="btn-weather" type="button">Wetter an meinem Standort laden</button>
+      <p id="weather-output">Noch kein Wetter geladen.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Gesicht & Hautton (Profil)</h2>
+      <input id="face-input" type="file" accept="image/*" capture="user" />
+      <label for="skin-notes">Hautton / Farbtyp-Notiz:</label>
+      <input id="skin-notes" type="text" placeholder="z. B. warm-olive, Erd- & Schwarztöne passen gut" />
+      <button id="btn-save-profile" type="button">Profil lokal speichern</button>
+      <p id="profile-status"></p>
+    </section>
+
+    <section class="card">
+      <h2>3. Kleiderschrank</h2>
+      <input id="cloth-input" type="file" accept="image/*" capture="environment" />
+      <input id="cloth-label" type="text" placeholder="z. B. Schwarzer Hoodie" />
+      <button id="btn-add-cloth" type="button">Teil hinzufügen</button>
+      <div id="wardrobe-grid" class="grid"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
