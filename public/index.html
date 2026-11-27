@@ -7,64 +7,139 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <main class="container">
-    <h1>Outfit Stylist</h1>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Outfit Stylist</h1>
+        <p>Wetter, Farbtyp &amp; dein digitaler Kleiderschrank</p>
+      </div>
+      <div class="weather-pill" id="weather-pill">
+        <span>Wetter: nicht geladen</span>
+      </div>
+    </header>
 
-    <section class="card">
-      <h2>1. Standort &amp; Wetter</h2>
-      <button id="btn-weather" type="button">Wetter an meinem Standort laden</button>
-      <p id="weather-output">Noch kein Wetter geladen.</p>
+    <nav class="tabs" aria-label="Bereiche">
+      <button class="tab-btn active" data-tab="today" type="button">Heute</button>
+      <button class="tab-btn" data-tab="wardrobe" type="button">Kleiderschrank</button>
+      <button class="tab-btn" data-tab="profile" type="button">Profil &amp; Wetter</button>
+    </nav>
+
+    <!-- TAB 1: HEUTE -->
+    <section class="tab-panel active" id="tab-today">
+      <div class="card">
+        <h2>Tages-Outfit</h2>
+        <p class="hint" id="outfit-context">Lädt Empfehlung aus Wetter, Farbvorlieben und Kleiderschrank.</p>
+        <div class="btn-row">
+          <button class="btn-primary" id="btn-generate-outfit" type="button">Outfit vorschlagen</button>
+          <button class="btn-secondary" id="btn-reroll-outfit" type="button">Neu würfeln</button>
+        </div>
+        <div id="outfit-result"></div>
+      </div>
     </section>
 
-    <section class="card">
-      <h2>2. Gesicht &amp; Hautton (Profil)</h2>
-      <input id="face-input" type="file" accept="image/*" capture="user" />
-      <label for="skin-notes">Hautton / Farbtyp-Notiz:</label>
-      <input id="skin-notes" type="text" placeholder="z. B. warm, oliv, dunkle Haare" />
-      <label for="preferred-colors">Bevorzugte Farben (durch Komma getrennt):</label>
-      <input id="preferred-colors" type="text" placeholder="z. B. schwarz, olive, beige, navy" />
-      <button id="btn-save-profile" type="button">Profil lokal speichern</button>
-      <p id="profile-status"></p>
+    <!-- TAB 2: KLEIDERSCHRANK -->
+    <section class="tab-panel" id="tab-wardrobe">
+      <div class="card">
+        <h2>Neues Kleidungsstück hinzufügen</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="cloth-input">Foto</label>
+            <input id="cloth-input" type="file" accept="image/*" capture="environment" />
+          </div>
+          <div class="field">
+            <label for="cloth-label">Bezeichnung</label>
+            <input id="cloth-label" type="text" placeholder="z. B. Schwarzer Hoodie" />
+          </div>
+          <div class="field">
+            <label for="cloth-category">Kategorie</label>
+            <select id="cloth-category">
+              <option value="top">Oberteil</option>
+              <option value="bottom">Hose</option>
+              <option value="outerwear">Jacke / Überwurf</option>
+              <option value="shoes">Schuhe</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cloth-warmth">Wärmegrad</label>
+            <select id="cloth-warmth">
+              <option value="light">Leicht (warmes Wetter)</option>
+              <option value="medium" selected>Mittel (mild / Übergang)</option>
+              <option value="warm">Warm (kaltes Wetter)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cloth-weather-proof">Wetterschutz</label>
+            <select id="cloth-weather-proof">
+              <option value="normal" selected>Normal</option>
+              <option value="rain">Regenfest / Wasserabweisend</option>
+              <option value="wind">Winddicht</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cloth-color">Farbe</label>
+            <input id="cloth-color" type="text" placeholder="z. B. schwarz, grau, navy" />
+          </div>
+        </div>
+        <button class="btn-primary" id="btn-add-cloth" type="button">Teil zum Schrank hinzufügen</button>
+      </div>
+
+      <div class="card">
+        <h2>Dein Kleiderschrank (<span id="wardrobe-count">0</span>)</h2>
+        <div class="filter-bar" id="filter-bar">
+          <button class="chip active" data-filter="all" type="button">Alle</button>
+          <button class="chip" data-filter="top" type="button">Oberteile</button>
+          <button class="chip" data-filter="bottom" type="button">Hosen</button>
+          <button class="chip" data-filter="outerwear" type="button">Jacken</button>
+          <button class="chip" data-filter="shoes" type="button">Schuhe</button>
+        </div>
+        <div id="wardrobe-grid" class="grid"></div>
+      </div>
     </section>
 
-    <section class="card">
-      <h2>3. Kleiderschrank</h2>
-      <input id="cloth-input" type="file" accept="image/*" capture="environment" />
-      <input id="cloth-label" type="text" placeholder="z. B. Schwarzer Hoodie" />
+    <!-- TAB 3: PROFIL & WETTER -->
+    <section class="tab-panel" id="tab-profile">
+      <div class="card">
+        <h2>Standort &amp; aktuelles Wetter</h2>
+        <button class="btn-primary" id="btn-weather" type="button">Wetter an meinem Standort laden</button>
+        <div class="stats-strip" id="weather-stats">
+          <div class="stat-box">
+            <div class="stat-label">Temperatur</div>
+            <div class="stat-value" id="stat-temp">–</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Gefühlt</div>
+            <div class="stat-value" id="stat-feels">–</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Regen</div>
+            <div class="stat-value" id="stat-rain">–</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Wind</div>
+            <div class="stat-value" id="stat-wind">–</div>
+          </div>
+        </div>
+      </div>
 
-      <label for="cloth-category">Kategorie:</label>
-      <select id="cloth-category">
-        <option value="top">Oberteil</option>
-        <option value="bottom">Hose</option>
-        <option value="outerwear">Jacke / Überwurf</option>
-        <option value="shoes">Schuhe</option>
-      </select>
-
-      <label for="cloth-warmth">Wärmegrad:</label>
-      <select id="cloth-warmth">
-        <option value="light">Leicht (warmes Wetter)</option>
-        <option value="medium" selected>Mittel (mild / Übergang)</option>
-        <option value="warm">Warm (kaltes Wetter)</option>
-      </select>
-
-      <label for="cloth-weather-proof">Wetterschutz:</label>
-      <select id="cloth-weather-proof">
-        <option value="normal" selected>Normal</option>
-        <option value="rain">Regenfest / Wasserabweisend</option>
-        <option value="wind">Winddicht</option>
-      </select>
-
-      <input id="cloth-color" type="text" placeholder="Farbe (z. B. schwarz, grau, blau)" />
-      <button id="btn-add-cloth" type="button">Teil hinzufügen</button>
-      <div id="wardrobe-grid" class="grid"></div>
+      <div class="card">
+        <h2>Gesicht, Hautton &amp; Farbtyp</h2>
+        <div class="field">
+          <label for="face-input">Gesichtsfoto (optional)</label>
+          <input id="face-input" type="file" accept="image/*" capture="user" />
+        </div>
+        <div class="field">
+          <label for="skin-notes">Hautton / Farbtyp-Notiz</label>
+          <input id="skin-notes" type="text" placeholder="z. B. warm, oliv, dunkle Haare" />
+        </div>
+        <div class="field">
+          <label for="preferred-colors">Bevorzugte Farben (durch Komma getrennt)</label>
+          <input id="preferred-colors" type="text" placeholder="z. B. schwarz, olive, beige, navy" />
+        </div>
+        <button class="btn-primary" id="btn-save-profile" type="button">Profil lokal speichern</button>
+        <p class="hint" id="profile-status"></p>
+      </div>
     </section>
-
-    <section class="card">
-      <h2>4. Tages-Outfit</h2>
-      <button id="btn-generate-outfit" type="button">Outfit für heute vorschlagen</button>
-      <div id="outfit-result">Noch kein Outfit generiert.</div>
-    </section>
-  </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>
