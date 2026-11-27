@@ -50,6 +50,17 @@ const WARMTH_LABELS = {
   warm: "Warm"
 };
 
+const NEUTRAL_COLORS = new Set([
+  "schwarz", "black", "weiß", "weiss", "white",
+  "grau", "grey", "gray", "beige", "creme", "cream",
+  "navy", "dunkelblau", "braun", "brown", "olive", "oliv", "khaki"
+]);
+
+const SEASON_PALETTES = {
+  warm: ["olive", "oliv", "beige", "braun", "brown", "creme", "khaki", "schwarz", "weiß", "weiss"],
+  cool: ["navy", "dunkelblau", "grau", "grey", "schwarz", "weiß", "weiss", "blau", "bordeaux"]
+};
+
 // Tabs wechseln
 tabButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -101,6 +112,7 @@ btnSaveProfile.addEventListener("click", () => {
     JSON.stringify({ notes, preferredColors, updatedAt: Date.now() })
   );
   loadProfile();
+  generateOutfit(false);
 });
 
 function updateWeatherUI(data) {
@@ -127,6 +139,7 @@ btnWeather.addEventListener("click", () => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Fehler");
         updateWeatherUI(data);
+        generateOutfit(false);
       } catch (err) {
         weatherPill.textContent = `Fehler: ${err.message}`;
       }
@@ -149,6 +162,7 @@ function deleteCloth(id) {
   const next = getWardrobe().filter((item) => item.id !== id);
   localStorage.setItem(STORAGE_KEYS.wardrobe, JSON.stringify(next));
   renderWardrobe();
+  generateOutfit(false);
 }
 
 function renderWardrobe() {
@@ -248,10 +262,58 @@ btnAddCloth.addEventListener("click", async () => {
     clothLabelInput.value = "";
     clothColorInput.value = "";
     renderWardrobe();
+    generateOutfit(false);
   } catch {
     alert("Speicher im Browser voll – lösche alte Teile oder nutze weniger Bilder.");
   }
 });
+
+function getPaletteFromProfile(profile) {
+  const colors = new Set((profile.preferredColors || []).map((c) => c.toLowerCase()));
+  const notes = (profile.notes || "").toLowerCase();
+
+  if (notes.includes("warm") || notes.includes("herbst") || notes.includes("frühling") || notes.includes("erd")) {
+    SEASON_PALETTES.warm.forEach((c) => colors.add(c));
+  }
+  if (notes.includes("kühl") || notes.includes("winter") || notes.includes("sommer")) {
+    SEASON_PALETTES.cool.forEach((c) => colors.add(c));
+  }
+  return colors;
+}
+
+function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors) {
+  const color = (item.color || "").trim().toLowerCase();
+  if (!color) return 0;
+
+  let bonus = 0;
+
+  if (paletteColors.has(color)) {
+    bonus += 6;
+  }
+
+  const isNeutral = NEUTRAL_COLORS.has(color);
+  if (isNeutral) {
+    bonus += 3;
+  }
+
+  if (anchorColor) {
+    const anchorIsNeutral = NEUTRAL_COLORS.has(anchorColor);
+    if (color === anchorColor) {
+      bonus += 4;
+    } else if (isNeutral || anchorIsNeutral) {
+      bonus += 5;
+    } else {
+      bonus -= 3;
+    }
+  }
+
+  const nonNeutralCount = pickedColors.filter((c) => !NEUTRAL_COLORS.has(c)).length;
+  if (!isNeutral && nonNeutralCount >= 1) {
+    bonus -= 4;
+  }
+
+  return bonus;
+}
 
 function getTargetWarmth(weather) {
   if (!weather) return "medium";
@@ -261,7 +323,7 @@ function getTargetWarmth(weather) {
   return "warm";
 }
 
-function scoreItem(item, targetWarmth, weather, preferredColors, randomize = false) {
+function scoreItem(item, targetWarmth, weather, context, randomize = false) {
   let score = 0;
 
   if (item.warmth === targetWarmth) score += 10;
@@ -278,21 +340,24 @@ function scoreItem(item, targetWarmth, weather, preferredColors, randomize = fal
   if (isRainy && item.weatherProof === "rain") score += 8;
   if (isWindy && (item.weatherProof === "wind" || item.weatherProof === "rain")) score += 6;
 
-  if (item.color && preferredColors.includes(item.color.toLowerCase())) {
-    score += 7;
-  }
+  score += getColorHarmonyBonus(
+    item,
+    context.anchorColor,
+    context.pickedColors,
+    context.paletteColors
+  );
 
-  score += Math.random() * (randomize ? 7 : 2);
+  score += Math.random() * (randomize ? 6 : 1.5);
   return score;
 }
 
-function pickBest(items, category, targetWarmth, weather, preferredColors, randomize) {
+function pickBest(items, category, targetWarmth, weather, context, randomize) {
   const candidates = items.filter((i) => i.category === category);
   if (!candidates.length) return null;
   candidates.sort(
     (a, b) =>
-      scoreItem(b, targetWarmth, weather, preferredColors, randomize) -
-      scoreItem(a, targetWarmth, weather, preferredColors, randomize)
+      scoreItem(b, targetWarmth, weather, context, randomize) -
+      scoreItem(a, targetWarmth, weather, context, randomize)
   );
   return candidates[0];
 }
@@ -305,7 +370,7 @@ function generateOutfit(randomize = false) {
   }
 
   const profile = getProfile();
-  const preferredColors = profile.preferredColors || [];
+  const paletteColors = getPaletteFromProfile(profile);
   const targetWarmth = getTargetWarmth(currentWeather);
   const needsOuterwear =
     !currentWeather ||
@@ -313,14 +378,29 @@ function generateOutfit(randomize = false) {
     (currentWeather.precipitationMm || 0) > 0.2 ||
     (currentWeather.windSpeedKmh || 0) >= 22;
 
-  const picked = [
-    pickBest(wardrobe, "top", targetWarmth, currentWeather, preferredColors, randomize),
-    pickBest(wardrobe, "bottom", targetWarmth, currentWeather, preferredColors, randomize),
-    needsOuterwear
-      ? pickBest(wardrobe, "outerwear", targetWarmth, currentWeather, preferredColors, randomize)
-      : null,
-    pickBest(wardrobe, "shoes", targetWarmth, currentWeather, preferredColors, randomize)
-  ].filter(Boolean);
+  const context = {
+    paletteColors,
+    anchorColor: null,
+    pickedColors: []
+  };
+
+  const top = pickBest(wardrobe, "top", targetWarmth, currentWeather, context, randomize);
+  if (top) {
+    context.anchorColor = (top.color || "").trim().toLowerCase() || null;
+    if (context.anchorColor) context.pickedColors.push(context.anchorColor);
+  }
+
+  const bottom = pickBest(wardrobe, "bottom", targetWarmth, currentWeather, context, randomize);
+  if (bottom?.color) context.pickedColors.push(bottom.color.trim().toLowerCase());
+
+  const outerwear = needsOuterwear
+    ? pickBest(wardrobe, "outerwear", targetWarmth, currentWeather, context, randomize)
+    : null;
+  if (outerwear?.color) context.pickedColors.push(outerwear.color.trim().toLowerCase());
+
+  const shoes = pickBest(wardrobe, "shoes", targetWarmth, currentWeather, context, randomize);
+
+  const picked = [top, bottom, outerwear, shoes].filter(Boolean);
 
   if (!picked.length) {
     outfitResult.innerHTML = '<p class="hint">Keine passenden Teile gefunden.</p>';
@@ -328,8 +408,8 @@ function generateOutfit(randomize = false) {
   }
 
   outfitContext.textContent = currentWeather
-    ? `Wetter: ${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]}`
-    : `Kein Standort-Wetter geladen (Standard: ${WARMTH_LABELS[targetWarmth]})`;
+    ? `Wetter: ${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]} · Farbharmonie aktiv`
+    : `Kein Standort-Wetter geladen (Standard: ${WARMTH_LABELS[targetWarmth]}) · Farbharmonie aktiv`;
 
   outfitResult.innerHTML = `
     <div class="grid">
