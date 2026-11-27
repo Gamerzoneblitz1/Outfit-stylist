@@ -1,5 +1,12 @@
+const tabButtons = document.querySelectorAll(".tab-btn");
+const tabPanels = document.querySelectorAll(".tab-panel");
+
+const weatherPill = document.getElementById("weather-pill");
 const btnWeather = document.getElementById("btn-weather");
-const weatherOutput = document.getElementById("weather-output");
+const statTemp = document.getElementById("stat-temp");
+const statFeels = document.getElementById("stat-feels");
+const statRain = document.getElementById("stat-rain");
+const statWind = document.getElementById("stat-wind");
 
 const skinNotesInput = document.getElementById("skin-notes");
 const preferredColorsInput = document.getElementById("preferred-colors");
@@ -14,9 +21,13 @@ const clothWeatherProofSelect = document.getElementById("cloth-weather-proof");
 const clothColorInput = document.getElementById("cloth-color");
 const btnAddCloth = document.getElementById("btn-add-cloth");
 const wardrobeGrid = document.getElementById("wardrobe-grid");
+const wardrobeCount = document.getElementById("wardrobe-count");
+const filterBar = document.getElementById("filter-bar");
 
 const btnGenerateOutfit = document.getElementById("btn-generate-outfit");
+const btnRerollOutfit = document.getElementById("btn-reroll-outfit");
 const outfitResult = document.getElementById("outfit-result");
+const outfitContext = document.getElementById("outfit-context");
 
 const STORAGE_KEYS = {
   profile: "outfit_stylist_profile_v2",
@@ -24,6 +35,7 @@ const STORAGE_KEYS = {
 };
 
 let currentWeather = null;
+let activeFilter = "all";
 
 const CATEGORY_LABELS = {
   top: "Oberteil",
@@ -37,6 +49,24 @@ const WARMTH_LABELS = {
   medium: "Mittel",
   warm: "Warm"
 };
+
+// Tabs wechseln
+tabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    tabButtons.forEach((b) => b.classList.toggle("active", b === btn));
+    tabPanels.forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${target}`));
+  });
+});
+
+// Filter im Kleiderschrank
+filterBar.addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  activeFilter = chip.dataset.filter;
+  filterBar.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+  renderWardrobe();
+});
 
 function getProfile() {
   try {
@@ -54,7 +84,9 @@ function loadProfile() {
   const parts = [];
   if (profile.notes) parts.push(`Typ: ${profile.notes}`);
   if (profile.preferredColors?.length) parts.push(`Farben: ${profile.preferredColors.join(", ")}`);
-  profileStatus.textContent = parts.length ? `Gespeichert — ${parts.join(" | ")}` : "Noch kein Profil gespeichert.";
+  profileStatus.textContent = parts.length
+    ? `Gespeichert — ${parts.join(" | ")}`
+    : "Noch kein Profil gespeichert.";
 }
 
 btnSaveProfile.addEventListener("click", () => {
@@ -71,13 +103,22 @@ btnSaveProfile.addEventListener("click", () => {
   loadProfile();
 });
 
+function updateWeatherUI(data) {
+  currentWeather = data;
+  statTemp.textContent = `${data.temperatureC}°C`;
+  statFeels.textContent = `${data.apparentTemperatureC}°C`;
+  statRain.textContent = `${data.precipitationMm} mm`;
+  statWind.textContent = `${data.windSpeedKmh} km/h`;
+  weatherPill.innerHTML = `<strong>${data.apparentTemperatureC}°C</strong><span>· ${data.windSpeedKmh} km/h · ${data.precipitationMm} mm Regen</span>`;
+}
+
 btnWeather.addEventListener("click", () => {
   if (!navigator.geolocation) {
-    weatherOutput.textContent = "GPS wird von diesem Browser nicht unterstützt.";
+    weatherPill.textContent = "GPS nicht unterstützt";
     return;
   }
 
-  weatherOutput.textContent = "Suche Standort...";
+  weatherPill.textContent = "Standort wird gesucht…";
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       try {
@@ -85,17 +126,13 @@ btnWeather.addEventListener("click", () => {
         const res = await fetch(`/api/weather?lat=${latitude}&lon=${longitude}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Fehler");
-
-        currentWeather = data;
-        weatherOutput.textContent =
-          `${data.temperatureC}°C (gefühlt ${data.apparentTemperatureC}°C), ` +
-          `Regen: ${data.precipitationMm} mm, Wind: ${data.windSpeedKmh} km/h`;
+        updateWeatherUI(data);
       } catch (err) {
-        weatherOutput.textContent = `Fehler beim Wetterabruf: ${err.message}`;
+        weatherPill.textContent = `Fehler: ${err.message}`;
       }
     },
     () => {
-      weatherOutput.textContent = "Standortzugriff abgelehnt oder fehlgeschlagen.";
+      weatherPill.textContent = "Standort abgelehnt";
     }
   );
 });
@@ -115,15 +152,19 @@ function deleteCloth(id) {
 }
 
 function renderWardrobe() {
-  const items = getWardrobe();
-  wardrobeGrid.innerHTML = "";
+  const allItems = getWardrobe();
+  wardrobeCount.textContent = String(allItems.length);
 
-  if (!items.length) {
-    wardrobeGrid.innerHTML = "<p>Noch keine Kleidungsstücke gespeichert.</p>";
+  const visibleItems =
+    activeFilter === "all" ? allItems : allItems.filter((item) => item.category === activeFilter);
+
+  wardrobeGrid.innerHTML = "";
+  if (!visibleItems.length) {
+    wardrobeGrid.innerHTML = '<p class="hint">Keine Teile in dieser Ansicht vorhanden.</p>';
     return;
   }
 
-  for (const item of items) {
+  for (const item of visibleItems) {
     const card = document.createElement("div");
     card.className = "item";
 
@@ -132,30 +173,24 @@ function renderWardrobe() {
     img.alt = item.label;
 
     const title = document.createElement("div");
-    title.style.fontWeight = "600";
+    title.className = "item-title";
     title.textContent = item.label;
 
-    const meta = document.createElement("div");
-    meta.style.opacity = "0.8";
-    meta.style.marginTop = "2px";
-    meta.textContent = `${CATEGORY_LABELS[item.category] || item.category} · ${WARMTH_LABELS[item.warmth] || item.warmth}`;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = CATEGORY_LABELS[item.category] || item.category;
 
-    const colorText = document.createElement("div");
-    colorText.style.opacity = "0.75";
-    colorText.textContent = item.color ? `Farbe: ${item.color}` : "";
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+    meta.textContent = `${WARMTH_LABELS[item.warmth] || item.warmth}${item.color ? ` · ${item.color}` : ""}`;
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.textContent = "Löschen";
-    delBtn.style.marginTop = "6px";
-    delBtn.style.padding = "6px";
-    delBtn.style.fontSize = "0.8rem";
-    delBtn.style.background = "#374151";
+    delBtn.className = "btn-danger";
+    delBtn.textContent = "Entfernen";
     delBtn.addEventListener("click", () => deleteCloth(item.id));
 
-    card.append(img, title, meta);
-    if (item.color) card.appendChild(colorText);
-    card.appendChild(delBtn);
+    card.append(img, badge, title, meta, delBtn);
     wardrobeGrid.appendChild(card);
   }
 }
@@ -226,7 +261,7 @@ function getTargetWarmth(weather) {
   return "warm";
 }
 
-function scoreItem(item, targetWarmth, weather, preferredColors) {
+function scoreItem(item, targetWarmth, weather, preferredColors, randomize = false) {
   let score = 0;
 
   if (item.warmth === targetWarmth) score += 10;
@@ -247,25 +282,25 @@ function scoreItem(item, targetWarmth, weather, preferredColors) {
     score += 7;
   }
 
-  score += Math.random() * 2;
+  score += Math.random() * (randomize ? 7 : 2);
   return score;
 }
 
-function pickBest(items, category, targetWarmth, weather, preferredColors) {
+function pickBest(items, category, targetWarmth, weather, preferredColors, randomize) {
   const candidates = items.filter((i) => i.category === category);
   if (!candidates.length) return null;
   candidates.sort(
     (a, b) =>
-      scoreItem(b, targetWarmth, weather, preferredColors) -
-      scoreItem(a, targetWarmth, weather, preferredColors)
+      scoreItem(b, targetWarmth, weather, preferredColors, randomize) -
+      scoreItem(a, targetWarmth, weather, preferredColors, randomize)
   );
   return candidates[0];
 }
 
-btnGenerateOutfit.addEventListener("click", () => {
+function generateOutfit(randomize = false) {
   const wardrobe = getWardrobe();
   if (!wardrobe.length) {
-    outfitResult.innerHTML = "<p>Füge zuerst Kleidungsstücke im Kleiderschrank hinzu.</p>";
+    outfitResult.innerHTML = '<p class="hint">Füge zuerst Kleidungsstücke im Tab „Kleiderschrank“ hinzu.</p>';
     return;
   }
 
@@ -279,38 +314,44 @@ btnGenerateOutfit.addEventListener("click", () => {
     (currentWeather.windSpeedKmh || 0) >= 22;
 
   const picked = [
-    pickBest(wardrobe, "top", targetWarmth, currentWeather, preferredColors),
-    pickBest(wardrobe, "bottom", targetWarmth, currentWeather, preferredColors),
-    needsOuterwear ? pickBest(wardrobe, "outerwear", targetWarmth, currentWeather, preferredColors) : null,
-    pickBest(wardrobe, "shoes", targetWarmth, currentWeather, preferredColors)
+    pickBest(wardrobe, "top", targetWarmth, currentWeather, preferredColors, randomize),
+    pickBest(wardrobe, "bottom", targetWarmth, currentWeather, preferredColors, randomize),
+    needsOuterwear
+      ? pickBest(wardrobe, "outerwear", targetWarmth, currentWeather, preferredColors, randomize)
+      : null,
+    pickBest(wardrobe, "shoes", targetWarmth, currentWeather, preferredColors, randomize)
   ].filter(Boolean);
 
   if (!picked.length) {
-    outfitResult.innerHTML = "<p>Keine passenden Teile gefunden.</p>";
+    outfitResult.innerHTML = '<p class="hint">Keine passenden Teile gefunden.</p>';
     return;
   }
 
-  const weatherInfo = currentWeather
-    ? `${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind`
-    : "Kein Wetter geladen (nutze Standard-Mittelwerte)";
-
-  const cardsHtml = picked
-    .map(
-      (item) => `
-      <div class="item">
-        <img src="${item.imageDataUrl}" alt="${item.label}" />
-        <div><strong>${CATEGORY_LABELS[item.category] || item.category}:</strong> ${item.label}</div>
-        <div style="opacity:0.75">${WARMTH_LABELS[item.warmth] || item.warmth}${item.color ? ` · ${item.color}` : ""}</div>
-      </div>
-    `
-    )
-    .join("");
+  outfitContext.textContent = currentWeather
+    ? `Wetter: ${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]}`
+    : `Kein Standort-Wetter geladen (Standard: ${WARMTH_LABELS[targetWarmth]})`;
 
   outfitResult.innerHTML = `
-    <p style="margin:6px 0 10px;opacity:0.85">Basis: ${weatherInfo} · Ziel-Wärme: <strong>${WARMTH_LABELS[targetWarmth]}</strong></p>
-    <div class="grid">${cardsHtml}</div>
+    <div class="grid">
+      ${picked
+        .map(
+          (item) => `
+          <div class="item">
+            <img src="${item.imageDataUrl}" alt="${item.label}" />
+            <span class="badge">${CATEGORY_LABELS[item.category] || item.category}</span>
+            <div class="item-title">${item.label}</div>
+            <div class="item-meta">${WARMTH_LABELS[item.warmth] || item.warmth}${item.color ? ` · ${item.color}` : ""}</div>
+          </div>
+        `
+        )
+        .join("")}
+    </div>
   `;
-});
+}
+
+btnGenerateOutfit.addEventListener("click", () => generateOutfit(false));
+btnRerollOutfit.addEventListener("click", () => generateOutfit(true));
 
 loadProfile();
 renderWardrobe();
+generateOutfit(false);
