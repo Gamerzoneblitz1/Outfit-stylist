@@ -7,8 +7,6 @@
   --muted: #9aa5b8;
   --accent: #6366f1;
   --accent-hover: #4f46e5;
-  --success: #10b981;
-  --danger: #ef4444;
   --radius: 16px;
 }
 
@@ -55,7 +53,7 @@ body {
 .weather-pill {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   padding: 10px 14px;
