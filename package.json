@@ -1,1 +1,12 @@
-
+{
+  "name": "outfit-stylist",
+  "version": "1.0.0",
+  "description": "Outfit Planner Web App with weather, color profile, digital wardrobe, and harmony scoring",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1"
+  }
+}
