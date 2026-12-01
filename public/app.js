@@ -122,7 +122,12 @@ function updateWeatherUI(data) {
   statFeels.textContent = `${data.apparentTemperatureC}°C`;
   statRain.textContent = `${data.precipitationMm} mm`;
   statWind.textContent = `${data.windSpeedKmh} km/h`;
-  weatherPill.innerHTML = `<strong>${data.apparentTemperatureC}°C</strong><span>· ${data.windSpeedKmh} km/h · ${data.precipitationMm} mm Regen</span>`;
+  weatherPill.replaceChildren();
+  const temp = document.createElement("strong");
+  temp.textContent = `${data.apparentTemperatureC}°C`;
+  const details = document.createElement("span");
+  details.textContent = `· ${data.windSpeedKmh} km/h · ${data.precipitationMm} mm Regen`;
+  weatherPill.append(temp, details);
 }
 
 btnWeather.addEventListener("click", () => {
@@ -137,12 +142,13 @@ btnWeather.addEventListener("click", () => {
       try {
         const { latitude, longitude } = pos.coords;
         const res = await fetch(`/api/weather?lat=${latitude}&lon=${longitude}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Fehler");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Wetter gerade nicht verfügbar.");
         updateWeatherUI(data);
         generateOutfit(false);
       } catch (err) {
-        weatherPill.textContent = `Fehler: ${err.message}`;
+        // Weather is optional: without it the outfit uses the default warmth.
+        weatherPill.textContent = err.message || "Wetter gerade nicht verfügbar.";
       }
     },
     () => {
@@ -438,7 +444,9 @@ function getTargetWarmth(weather) {
   return "warm";
 }
 
-function scoreItem(item, targetWarmth, weather, context, randomize = false) {
+// Pure: the same item, weather and context always give the same score.
+// Reroll randomness is passed in explicitly as `jitter`.
+function scoreItem(item, targetWarmth, weather, context, jitter = 0) {
   let score = 0;
 
   if (item.warmth === targetWarmth) score += 10;
@@ -462,19 +470,53 @@ function scoreItem(item, targetWarmth, weather, context, randomize = false) {
     context.paletteColors
   );
 
-  score += Math.random() * (randomize ? 6 : 1.5);
-  return score;
+  return score + jitter;
 }
 
 function pickBest(items, category, targetWarmth, weather, context, randomize) {
   const candidates = items.filter((i) => i.category === category);
   if (!candidates.length) return null;
-  candidates.sort(
-    (a, b) =>
-      scoreItem(b, targetWarmth, weather, context, randomize) -
-      scoreItem(a, targetWarmth, weather, context, randomize)
-  );
-  return candidates[0];
+
+  // Score every candidate exactly once, then sort by that fixed score.
+  const jitterMax = randomize ? 6 : 1.5;
+  const scored = candidates.map((item) => ({
+    item,
+    score: scoreItem(item, targetWarmth, weather, context, Math.random() * jitterMax)
+  }));
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].item;
+}
+
+function renderOutfitItems(picked) {
+  const grid = document.createElement("div");
+  grid.className = "grid";
+
+  for (const item of picked) {
+    const card = document.createElement("div");
+    card.className = "item";
+
+    const img = document.createElement("img");
+    img.src = item.imageDataUrl;
+    img.alt = item.label;
+
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = CATEGORY_LABELS[item.category] || item.category;
+
+    const title = document.createElement("div");
+    title.className = "item-title";
+    title.textContent = item.label;
+
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+    meta.textContent = `${WARMTH_LABELS[item.warmth] || item.warmth}${item.color ? ` · ${item.color}` : ""}`;
+
+    card.append(img, badge, title, meta);
+    grid.appendChild(card);
+  }
+
+  return grid;
 }
 
 function generateOutfit(randomize = false) {
@@ -526,22 +568,9 @@ function generateOutfit(randomize = false) {
     ? `Wetter: ${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]} · Farbharmonie aktiv`
     : `Kein Standort-Wetter geladen (Standard: ${WARMTH_LABELS[targetWarmth]}) · Farbharmonie aktiv`;
 
-  outfitResult.innerHTML = `
-    <div class="grid">
-      ${picked
-        .map(
-          (item) => `
-          <div class="item">
-            <img src="${item.imageDataUrl}" alt="${item.label}" />
-            <span class="badge">${CATEGORY_LABELS[item.category] || item.category}</span>
-            <div class="item-title">${item.label}</div>
-            <div class="item-meta">${WARMTH_LABELS[item.warmth] || item.warmth}${item.color ? ` · ${item.color}` : ""}</div>
-          </div>
-        `
-        )
-        .join("")}
-    </div>
-  `;
+  // DOM nodes + textContent instead of innerHTML, so wardrobe labels and colors
+  // (user input) are never parsed as HTML.
+  outfitResult.replaceChildren(renderOutfitItems(picked));
 }
 
 btnGenerateOutfit.addEventListener("click", () => generateOutfit(false));
