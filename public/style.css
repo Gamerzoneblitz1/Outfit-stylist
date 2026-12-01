@@ -86,7 +86,9 @@ button, input, select { font-family: inherit; }
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .brand-mark {
@@ -110,6 +112,8 @@ button, input, select { font-family: inherit; }
   font-weight: 700;
   letter-spacing: -0.015em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand p {
@@ -121,7 +125,9 @@ button, input, select { font-family: inherit; }
   text-overflow: ellipsis;
 }
 
-/* weather pill — the dot is a pseudo-element so it survives innerHTML updates */
+/* weather pill — the dot is a pseudo-element so it survives innerHTML updates.
+   app.js writes a bare text node on the pending/error paths, so the pill itself
+   must clip and stay on one line, not just its <span>. */
 .weather-pill {
   margin-left: auto;
   display: flex;
@@ -129,6 +135,9 @@ button, input, select { font-family: inherit; }
   gap: 6px;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 56%;
+  overflow: hidden;
+  white-space: nowrap;
   padding: 7px 11px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -160,28 +169,34 @@ button, input, select { font-family: inherit; }
   .brand p { display: none; }
 }
 
-/* ---------- Scroll area ---------- */
+/* the view frame itself never scrolls: each panel is its own scroller, so a tab
+   can't land half-way down the previous tab's content */
 .views {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  display: flex;
+  overflow: hidden;
   padding: 14px 16px 16px;
-  scrollbar-width: none;
 }
-
-.views::-webkit-scrollbar { display: none; }
 
 /* ---------- Panels ---------- */
 .tab-panel { display: none; }
 
 .tab-panel.active {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
   gap: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   animation: panel-in 0.24s cubic-bezier(0.2, 0.8, 0.25, 1) both;
 }
+
+.tab-panel.active::-webkit-scrollbar { display: none; }
 
 @keyframes panel-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -274,10 +289,16 @@ label {
   color: var(--muted);
 }
 
+/* one field per row on phones: two 140px columns clip the select labels and
+   the file-picker button below ~420px */
 .form-grid {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 460px) {
+  .form-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 }
 
 /* 16px stops iOS from zooming the page on focus */
@@ -541,7 +562,7 @@ input[type="file"]::file-selector-button {
 /* ---------- Wardrobe / outfit grid ---------- */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 10px;
 }
 
