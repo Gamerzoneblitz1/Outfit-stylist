@@ -19,12 +19,14 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
 
 body {
   margin: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -44,8 +46,8 @@ button, input, select { font-family: inherit; }
   flex-direction: column;
   width: 100%;
   max-width: 480px;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
+  max-height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
   background:
@@ -169,14 +171,14 @@ button, input, select { font-family: inherit; }
   .brand p { display: none; }
 }
 
-/* the view frame itself never scrolls: each panel is its own scroller, so a tab
-   can't land half-way down the previous tab's content */
+/* ---------- Scroll area ---------- */
+/* the view frame never scrolls or pads: padding lives on the panel, so scrolled
+   content is clipped right under the header instead of 14px below it */
 .views {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   overflow: hidden;
-  padding: 14px 16px 16px;
 }
 
 /* ---------- Panels ---------- */
@@ -188,20 +190,15 @@ button, input, select { font-family: inherit; }
   min-height: 0;
   align-content: start;
   gap: 12px;
+  padding: 14px 16px 16px;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  animation: panel-in 0.24s cubic-bezier(0.2, 0.8, 0.25, 1) both;
 }
 
 .tab-panel.active::-webkit-scrollbar { display: none; }
-
-@keyframes panel-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
 
 /* ---------- Bottom tab bar ---------- */
 .tabbar {
@@ -407,7 +404,7 @@ input[type="file"]::file-selector-button {
 
 .btn-danger {
   width: 100%;
-  min-height: 34px;
+  min-height: 44px;
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid rgba(248, 113, 113, 0.28);
@@ -431,14 +428,18 @@ input[type="file"]::file-selector-button {
 }
 
 .btn-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 8px;
 }
 
+/* side by side only where "Outfit vorschlagen" fits on one line */
+@media (min-width: 460px) {
+  .btn-row { grid-template-columns: 1fr 1fr; }
+}
+
 .btn-row > button {
-  flex: 1 1 0;
-  min-width: 130px;
+  width: 100%;
 }
 
 /* ---------- Stats ---------- */
@@ -528,16 +529,13 @@ input[type="file"]::file-selector-button {
 }
 
 /* ---------- Filter chips ---------- */
+/* wrap instead of scrolling: a hidden category with no affordance is worse */
 .filter-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
-  overflow-x: auto;
-  margin: 0 -2px;
-  padding: 2px 2px 4px;
-  scrollbar-width: none;
+  padding: 2px 0 4px;
 }
-
-.filter-bar::-webkit-scrollbar { display: none; }
 
 .chip {
   flex: 0 0 auto;
