@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Outfit Planner Web App with weather, color profile, digital wardrobe, and harmony scoring",
   "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js"
   },
