@@ -4,7 +4,35 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Open-Meteo's free tier is rate-limited per public IP, and Render shares public
+// IPs between services, so successful responses are cached per rounded coordinate.
+const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
+const WEATHER_STALE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const WEATHER_CACHE_MAX_ENTRIES = 500;
+const WEATHER_TIMEOUT_MS = 5000;
+const WEATHER_UNAVAILABLE_MESSAGE =
+  "Wetter gerade nicht verfügbar. Die App nutzt die Standard-Wärme.";
+
+const weatherCache = new Map();
+
 app.use(express.static(path.join(__dirname, "public")));
+
+function getCacheKey(lat, lon) {
+  return `${lat.toFixed(2)},${lon.toFixed(2)}`;
+}
+
+function pruneWeatherCache(now) {
+  for (const [key, entry] of weatherCache) {
+    if (now - entry.fetchedAt > WEATHER_STALE_MAX_AGE_MS) {
+      weatherCache.delete(key);
+    }
+  }
+  while (weatherCache.size > WEATHER_CACHE_MAX_ENTRIES) {
+    const oldestKey = weatherCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    weatherCache.delete(oldestKey);
+  }
+}
 
 app.get("/api/weather", async (req, res) => {
   const lat = Number(req.query.lat);
@@ -14,29 +42,58 @@ app.get("/api/weather", async (req, res) => {
     return res.status(400).json({ error: "Ungültige Koordinaten (lat / lon)." });
   }
 
-  try {
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}` +
-      `&longitude=${encodeURIComponent(lon)}` +
-      `&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m` +
-      `&timezone=auto`;
+  const key = getCacheKey(lat, lon);
+  const now = Date.now();
+  const cached = weatherCache.get(key);
 
-    const response = await fetch(url);
+  // Fresh cache hit: no upstream call at all.
+  if (cached && now - cached.fetchedAt < WEATHER_CACHE_TTL_MS) {
+    return res.json({ ...cached.data, cached: true, stale: false });
+  }
+
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}` +
+    `&longitude=${lon.toFixed(2)}` +
+    `&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m` +
+    `&timezone=auto`;
+
+  try {
+    // A queued upstream call must not hang a Render request indefinitely.
+    const response = await fetch(url, { signal: AbortSignal.timeout(WEATHER_TIMEOUT_MS) });
+
     if (!response.ok) {
-      return res.status(502).json({ error: "Open-Meteo API nicht erreichbar." });
+      const body = await response.text().catch(() => "<body unreadable>");
+      console.error(
+        `[weather] Open-Meteo responded ${response.status} ${response.statusText} ` +
+          `for ${url}: ${body.slice(0, 500)}`
+      );
+      if (cached) {
+        return res.json({ ...cached.data, cached: true, stale: true });
+      }
+      return res.status(503).json({ error: WEATHER_UNAVAILABLE_MESSAGE });
     }
 
     const data = await response.json();
     const current = data.current || {};
-
-    return res.json({
+    const weather = {
       temperatureC: current.temperature_2m ?? null,
       apparentTemperatureC: current.apparent_temperature ?? null,
       precipitationMm: current.precipitation ?? 0,
       windSpeedKmh: current.wind_speed_10m ?? 0
-    });
+    };
+
+    weatherCache.set(key, { data: weather, fetchedAt: now });
+    pruneWeatherCache(now);
+
+    return res.json({ ...weather, cached: false, stale: false });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Fehler beim Wetterabruf." });
+    console.error(
+      `[weather] Upstream request failed for ${url}: ${err.name}: ${err.message}`
+    );
+    if (cached) {
+      return res.json({ ...cached.data, cached: true, stale: true });
+    }
+    return res.status(503).json({ error: WEATHER_UNAVAILABLE_MESSAGE });
   }
 });
 

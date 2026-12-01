@@ -289,3 +289,12 @@ select:focus {
   background: rgba(99, 102, 241, 0.16);
   color: #c7d2fe;
 }
+
+.attribution {
+  text-align: center;
+  padding-top: 4px;
+}
+
+.attribution a {
+  color: var(--muted);
+}
