@@ -9,8 +9,9 @@ Live: <https://outfit-stylist-v0bk.onrender.com/>
 ## What it does
 
 - **Weather**: asks the browser for your location and reads temperature, feels-like
-  temperature, rain and wind from [Open-Meteo](https://open-meteo.com/) through the
-  app's own `/api/weather` endpoint.
+  temperature, rain and wind through the app's own `/api/weather` endpoint, which uses
+  [Open-Meteo](https://open-meteo.com/) first and [MET Norway](https://www.met.no/) as a
+  backup.
 - **Wardrobe** ("Kleiderschrank"): add clothing items with a photo, name, category,
   warmth level, weather protection and colour. The dominant colour is estimated in
   the browser from the photo, so no image ever leaves your device.
@@ -71,14 +72,21 @@ sign-up**:
   `/api/weather` caches successful responses per rounded coordinate (2 decimal places)
   for 10 minutes, serves stale cache when upstream fails, and aborts upstream calls
   after 5 seconds.
+- If Open-Meteo still refuses the request (for example because Render's shared IP has
+  used up the free quota), `/api/weather` retries once against
+  [MET Norway](https://www.met.no/) (`api.met.no`), which is also free, keyless and
+  non-commercial. It needs a descriptive `User-Agent`, which the server sends, and its
+  wind speed arrives in m/s and is converted to km/h. The response carries
+  `source: "open-meteo"` or `source: "met.no"` so you can see which one answered.
 - The free tier is for **non-commercial use only**. Commercial use requires a paid
   subscription, which comes with an API key for `customer-api.open-meteo.com`.
 - API data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-  so attribution is required: the app footer links to Open-Meteo and to the licence.
+  so attribution is required: the app footer links to Open-Meteo and to the licence, and
+  it names MET Norway (also CC BY 4.0) as the backup source.
 
-If reliability becomes a problem despite the cache, the options are a paid Open-Meteo
-plan (API key, commercial licence, no hard rate limits) or self-hosting the
-open-source Open-Meteo server.
+If reliability becomes a problem despite the cache and the met.no backup, the options
+are a paid Open-Meteo plan (API key, commercial licence, no hard rate limits) or
+self-hosting the open-source Open-Meteo server.
 
 ## Project layout
 
