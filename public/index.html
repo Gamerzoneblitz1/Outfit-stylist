@@ -79,7 +79,7 @@
               Neu würfeln
             </button>
           </div>
-          <div id="outfit-result"></div>
+          <div id="outfit-result" aria-live="polite"></div>
         </div>
       </section>
 
@@ -101,11 +101,6 @@
             <span class="summary-text">
               <span class="summary-title">Neues Kleidungsstück</span>
               <span class="summary-sub">Foto, Farbe und Wärmegrad erfassen</span>
-            </span>
-            <span class="summary-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m6 9.5 6 6 6-6" />
-              </svg>
             </span>
           </summary>
           <div class="sheet-body">
@@ -146,7 +141,7 @@
               <div class="field">
                 <label for="cloth-color">Farbe</label>
                 <input id="cloth-color" type="text" placeholder="z. B. schwarz, grau, navy" />
-                <span class="hint" id="detected-color-hint">Wird beim Foto-Auswählen automatisch erkannt.</span>
+                <span class="hint" id="detected-color-hint" aria-live="polite">Wird beim Foto-Auswählen automatisch erkannt.</span>
               </div>
             </div>
             <button class="btn-primary" id="btn-add-cloth" type="button">
@@ -278,7 +273,7 @@
             </svg>
             Profil lokal speichern
           </button>
-          <p class="hint" id="profile-status"></p>
+          <p class="hint" id="profile-status" aria-live="polite"></p>
         </div>
       </section>
 
