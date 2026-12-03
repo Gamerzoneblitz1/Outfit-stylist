@@ -286,10 +286,10 @@ button, input, select { font: inherit; }
   color: var(--ink);
 }
 
-@media (max-width: 429px) {
-  /* once weather is loaded the pill carries a <strong>; drop the long detail on
-     narrow headers instead of ellipsizing it mid-number. The full values live
-     in Profil → Standort & Wetter. */
+@media (max-width: 479px) {
+  /* once weather is loaded the pill carries a <strong> and is ~200px wide:
+     below 480 that squeezes the brand subtitle, so drop the condition word
+     instead. The full values live in Profil → Standort & Wetter. */
   @supports selector(:has(*)) {
     .weather-pill:has(strong) > span { display: none; }
   }
@@ -476,37 +476,34 @@ button, input, select { font: inherit; }
 #outfit-result:empty { display: none; }
 #profile-status:empty { display: none; }
 
-/* app.js writes this hint when the wardrobe is still empty: give it the same
-   designed placeholder treatment as the wardrobe's empty grid */
-#outfit-result > .hint {
-  padding: 22px 16px;
+/* app.js writes this hint when the wardrobe is still empty: one designed
+   placeholder treatment, whether it lands in #outfit-result or a grid */
+#outfit-result > .hint,
+.grid > .hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 24px 16px;
   text-align: center;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 17px;
   background-color: rgba(255, 255, 255, 0.018);
   color: var(--faint);
 }
 
-#outfit-result > .hint::before {
+#outfit-result > .hint::before,
+.grid > .hint::before {
   content: "";
   display: block;
-  width: 40px;
-  height: 40px;
-  margin: 0 auto 10px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 11px;
+  border-radius: 13px;
   border: 1px solid rgba(127, 109, 255, 0.16);
   background-color: rgba(127, 109, 255, 0.09);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b6a9ff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 5.5a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.1 1-1.1 1.8v.4'/%3E%3Cpath d='M12 10 3.9 14.3A1.8 1.8 0 0 0 4.8 17.7h14.4a1.8 1.8 0 0 0 .9-3.4L12 10Z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
-  background-size: 20px;
-}
-
-/* the rail is scrollable, so it must be reachable and visibly focused */
-#outfit-result .grid:focus-visible {
-  outline: 2px solid var(--violet-soft);
-  outline-offset: 4px;
-  border-radius: 14px;
+  background-size: 21px;
 }
 
 /* ---------- Forms ---------- */
@@ -739,9 +736,9 @@ input[type="file"]::file-selector-button {
   gap: 9px;
 }
 
-@media (min-width: 430px) {
-  .stats-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
+/* 2x2 at every width: the shell caps at 460px, so a 4-up strip leaves ~84px
+   tiles where "TEMPERATUR" overflows into the next tile and the values wrap
+   onto two lines. */
 
 .stat-box {
   padding: 11px 12px;
@@ -799,9 +796,15 @@ input[type="file"]::file-selector-button {
   align-items: center;
   gap: 11px;
   padding: 14px 15px;
+  border-radius: calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px) 0 0;
   list-style: none;
   cursor: pointer;
+  transition: background-color 180ms ease;
 }
+
+/* the rotating plus is the only expand cue, so the row answers the pointer */
+.sheet > summary:hover { background-color: rgba(255, 255, 255, 0.04); }
+.sheet > summary:active { background-color: rgba(127, 109, 255, 0.13); }
 
 .sheet > summary::-webkit-details-marker { display: none; }
 
@@ -969,6 +972,10 @@ input[type="file"]::file-selector-button {
   font-weight: 600;
   line-height: 1.25;
   overflow: hidden;
+  /* German compounds ("Wattierte Übergangsjacke") do not fit a narrow card:
+     hyphenate, then break as a last resort, instead of slicing mid-word */
+  overflow-wrap: break-word;
+  hyphens: auto;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -983,32 +990,7 @@ input[type="file"]::file-selector-button {
   text-overflow: ellipsis;
 }
 
-/* empty state (app.js injects <p class="hint"> into the grid) */
-.grid > .hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 26px 16px;
-  text-align: center;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background-color: rgba(255, 255, 255, 0.018);
-  color: var(--faint);
-}
-
-.grid > .hint::before {
-  content: "";
-  display: block;
-  width: 46px;
-  height: 46px;
-  margin: 0 auto 11px;
-  border-radius: 14px;
-  border: 1px solid rgba(127, 109, 255, 0.16);
-  background-color: rgba(127, 109, 255, 0.09);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b6a9ff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 5.5a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.1 1-1.1 1.8v.4'/%3E%3Cpath d='M12 10 3.9 14.3A1.8 1.8 0 0 0 4.8 17.7h14.4a1.8 1.8 0 0 0 .9-3.4L12 10Z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 22px;
-}
+/* the grid's empty state reuses the shared .hint placeholder above */
 
 /* ---------- Floating dock ---------- */
 .tabbar {
