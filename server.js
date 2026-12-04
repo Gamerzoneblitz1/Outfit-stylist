@@ -103,6 +103,45 @@ async function fetchMetNoWeather(lat, lon) {
   };
 }
 
+// The weather providers return numbers only, so the coordinate is resolved to
+// a city name for display. Nominatim is keyless but asks for a descriptive
+// User-Agent and no more than one request per second; the 10-minute weather
+// cache keeps this traffic low.
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse";
+const NOMINATIM_USER_AGENT =
+  "Outfit-Stylist/1.0 (https://github.com/Gamerzoneblitz1/Outfit-stylist)";
+const GEOCODE_TIMEOUT_MS = 4000;
+
+async function fetchCityName(lat, lon) {
+  const url =
+    `${NOMINATIM_URL}?format=jsonv2&zoom=10&accept-language=de` +
+    `&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`;
+  const response = await fetch(url, {
+    headers: { "User-Agent": NOMINATIM_USER_AGENT, "Accept-Language": "de" },
+    signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS)
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "<body unreadable>");
+    throw new Error(upstreamError("Nominatim responded", response, body, url));
+  }
+
+  const data = await response.json();
+  const address = data.address || {};
+  // zoom=10 resolves to the municipality; the fallbacks cover places OSM maps
+  // to a county or a state instead of a city.
+  const name =
+    address.city ||
+    address.town ||
+    address.village ||
+    address.municipality ||
+    address.county ||
+    address.state ||
+    data.name;
+
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
 app.get("/api/weather", async (req, res) => {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
@@ -120,26 +159,35 @@ app.get("/api/weather", async (req, res) => {
     return res.json({ ...cached.data, cached: true, stale: false });
   }
 
-  let weather = null;
-
-  try {
-    weather = await fetchOpenMeteoWeather(lat, lon);
-  } catch (err) {
-    console.error(`[weather] Open-Meteo failed for ${lat},${lon}: ${err.message}`);
-  }
-
-  if (!weather) {
+  // City name and weather come from different providers, so both run in
+  // parallel; a failed place lookup must never cost the weather itself.
+  const weatherRequest = (async () => {
     try {
-      weather = await fetchMetNoWeather(lat, lon);
+      return await fetchOpenMeteoWeather(lat, lon);
+    } catch (err) {
+      console.error(`[weather] Open-Meteo failed for ${lat},${lon}: ${err.message}`);
+    }
+
+    try {
+      return await fetchMetNoWeather(lat, lon);
     } catch (err) {
       console.error(`[weather] met.no fallback failed for ${lat},${lon}: ${err.message}`);
     }
-  }
+
+    return null;
+  })();
+
+  const placeRequest = fetchCityName(lat, lon).catch((err) => {
+    console.error(`[weather] reverse geocoding failed for ${lat},${lon}: ${err.message}`);
+    return null;
+  });
+
+  const [weather, city] = await Promise.all([weatherRequest, placeRequest]);
 
   if (weather) {
-    weatherCache.set(key, { data: weather, fetchedAt: now });
+    weatherCache.set(key, { data: { ...weather, city }, fetchedAt: now });
     pruneWeatherCache(now);
-    return res.json({ ...weather, cached: false, stale: false });
+    return res.json({ ...weather, city, cached: false, stale: false });
   }
 
   if (cached) {
