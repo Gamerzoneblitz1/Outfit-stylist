@@ -995,6 +995,75 @@ input[type="file"]::file-selector-button {
   text-overflow: ellipsis;
 }
 
+/* ---------- Why this outfit ---------- */
+/* The rail's cards are too narrow for a rationale (46% on phones, ~91px on
+   desktop), so the reasoning sits in its own block below the pieces. */
+.outfit-why {
+  margin-top: 14px;
+  padding: 12px 13px 6px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background-color: rgba(255, 255, 255, 0.022);
+}
+
+.why-heading {
+  margin: 0 0 4px;
+  padding: 0 2px;
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.why-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.why-row {
+  padding: 9px 2px;
+  border-top: 1px solid var(--line);
+}
+
+.why-row:first-child {
+  border-top: 0;
+  padding-top: 6px;
+}
+
+.why-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.why-part {
+  flex: none;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--violet-soft);
+}
+
+.why-name {
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.why-reasons {
+  margin: 3px 0 0;
+  font-size: 0.73rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 /* the grid's empty state reuses the shared .hint placeholder above */
 
 /* ---------- Floating dock ---------- */
