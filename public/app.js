@@ -462,7 +462,14 @@ function getPaletteFromProfile(profile) {
   return colors;
 }
 
-function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors) {
+// Explanations are recorded by the very branches that award the points, so the
+// "why" can never drift from the score. Without a `reasons` array (the default)
+// nothing is recorded and the score is unchanged.
+function addReason(reasons, group, text, points) {
+  if (reasons) reasons.push({ group, text, points });
+}
+
+function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors, reasons = null) {
   const color = (item.color || "").trim().toLowerCase();
   if (!color) return 0;
 
@@ -470,19 +477,23 @@ function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors) {
 
   if (paletteColors.has(color)) {
     bonus += 6;
+    addReason(reasons, "color", "Farbe aus deiner Palette", 6);
   }
 
   const isNeutral = NEUTRAL_COLORS.has(color);
   if (isNeutral) {
     bonus += 3;
+    addReason(reasons, "color", "Neutralton", 3);
   }
 
   if (anchorColor) {
     const anchorIsNeutral = NEUTRAL_COLORS.has(anchorColor);
     if (color === anchorColor) {
       bonus += 4;
+      addReason(reasons, "color", "gleiche Farbe wie das Oberteil", 4);
     } else if (isNeutral || anchorIsNeutral) {
       bonus += 5;
+      addReason(reasons, "color", `passt zu „${anchorColor}“`, 5);
     } else {
       bonus -= 3;
     }
@@ -506,28 +517,39 @@ function getTargetWarmth(weather) {
 
 // Pure: the same item, weather and context always give the same score.
 // Reroll randomness is passed in explicitly as `jitter`.
-function scoreItem(item, targetWarmth, weather, context, jitter = 0) {
+function scoreItem(item, targetWarmth, weather, context, jitter = 0, reasons = null) {
   let score = 0;
+  const targetLabel = WARMTH_LABELS[targetWarmth] || targetWarmth;
 
-  if (item.warmth === targetWarmth) score += 10;
-  else if (
+  if (item.warmth === targetWarmth) {
+    score += 10;
+    addReason(reasons, "warmth", `Wärme-Treffer (Ziel: ${targetLabel})`, 10);
+  } else if (
     (targetWarmth === "medium" && (item.warmth === "light" || item.warmth === "warm")) ||
     (targetWarmth !== "medium" && item.warmth === "medium")
   ) {
     score += 4;
+    addReason(reasons, "warmth", `Wärme fast passend (Ziel: ${targetLabel})`, 4);
   }
 
   const isRainy = (weather?.precipitationMm || 0) > 0.2;
   const isWindy = (weather?.windSpeedKmh || 0) >= 25;
 
-  if (isRainy && item.weatherProof === "rain") score += 8;
-  if (isWindy && (item.weatherProof === "wind" || item.weatherProof === "rain")) score += 6;
+  if (isRainy && item.weatherProof === "rain") {
+    score += 8;
+    addReason(reasons, "weather", `regensicher (${weather.precipitationMm} mm Regen)`, 8);
+  }
+  if (isWindy && (item.weatherProof === "wind" || item.weatherProof === "rain")) {
+    score += 6;
+    addReason(reasons, "weather", `windsicher (${weather.windSpeedKmh} km/h)`, 6);
+  }
 
   score += getColorHarmonyBonus(
     item,
     context.anchorColor,
     context.pickedColors,
-    context.paletteColors
+    context.paletteColors,
+    reasons
   );
 
   return score + jitter;
@@ -537,15 +559,31 @@ function pickBest(items, category, targetWarmth, weather, context, randomize) {
   const candidates = items.filter((i) => i.category === category);
   if (!candidates.length) return null;
 
-  // Score every candidate exactly once, then sort by that fixed score.
+  // Score every candidate exactly once, then sort by that fixed score. Each
+  // candidate collects its own reasons; only the winner keeps them.
   const jitterMax = randomize ? 6 : 1.5;
-  const scored = candidates.map((item) => ({
-    item,
-    score: scoreItem(item, targetWarmth, weather, context, Math.random() * jitterMax)
-  }));
+  const scored = candidates.map((item) => {
+    const reasons = [];
+    return {
+      item,
+      reasons,
+      score: scoreItem(item, targetWarmth, weather, context, Math.random() * jitterMax, reasons)
+    };
+  });
 
   scored.sort((a, b) => b.score - a.score);
-  return scored[0].item;
+
+  const winner = scored[0];
+  if (!winner.reasons.length) {
+    winner.reasons.push({
+      group: "context",
+      text: candidates.length === 1 ? "einziges Teil dieser Kategorie" : "meiste Punkte im Vergleich",
+      points: 0
+    });
+  }
+
+  // A copy keeps the stored wardrobe item free of explanation data.
+  return { ...winner.item, reasons: winner.reasons };
 }
 
 function renderOutfitItems(picked) {
@@ -577,6 +615,66 @@ function renderOutfitItems(picked) {
   }
 
   return grid;
+}
+
+const REASON_GROUP_ORDER = ["warmth", "weather", "color", "context"];
+
+// One sentence per scoring area (warmth / weather / colour) instead of a single
+// run-on line; the point value stays visible because it is what was awarded.
+function summarizeReasons(reasons) {
+  const groups = new Map();
+
+  for (const reason of reasons) {
+    const list = groups.get(reason.group) || [];
+    list.push(reason.points > 0 ? `${reason.text} +${reason.points}` : reason.text);
+    groups.set(reason.group, list);
+  }
+
+  return REASON_GROUP_ORDER.filter((group) => groups.has(group))
+    .map((group) => groups.get(group).join(", "))
+    .join(" · ");
+}
+
+function renderOutfitWhy(picked) {
+  if (!picked.length) return null;
+
+  const block = document.createElement("div");
+  block.className = "outfit-why";
+
+  const heading = document.createElement("p");
+  heading.className = "why-heading";
+  heading.textContent = "Warum diese Teile?";
+
+  const list = document.createElement("ul");
+  list.className = "why-list";
+
+  for (const item of picked) {
+    const row = document.createElement("li");
+    row.className = "why-row";
+
+    const line = document.createElement("p");
+    line.className = "why-line";
+
+    const part = document.createElement("span");
+    part.className = "why-part";
+    part.textContent = CATEGORY_LABELS[item.category] || item.category;
+
+    const name = document.createElement("span");
+    name.className = "why-name";
+    name.textContent = item.label;
+
+    line.append(part, name);
+
+    const reasons = document.createElement("p");
+    reasons.className = "why-reasons";
+    reasons.textContent = summarizeReasons(item.reasons);
+
+    row.append(line, reasons);
+    list.appendChild(row);
+  }
+
+  block.append(heading, list);
+  return block;
 }
 
 function generateOutfit(randomize = false) {
@@ -630,7 +728,9 @@ function generateOutfit(randomize = false) {
 
   // DOM nodes + textContent instead of innerHTML, so wardrobe labels and colors
   // (user input) are never parsed as HTML.
-  outfitResult.replaceChildren(renderOutfitItems(picked));
+  outfitResult.replaceChildren(
+    ...[renderOutfitItems(picked), renderOutfitWhy(picked)].filter(Boolean)
+  );
 }
 
 btnGenerateOutfit.addEventListener("click", () => generateOutfit(false));
