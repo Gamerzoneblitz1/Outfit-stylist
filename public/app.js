@@ -7,6 +7,8 @@ const statTemp = document.getElementById("stat-temp");
 const statFeels = document.getElementById("stat-feels");
 const statRain = document.getElementById("stat-rain");
 const statWind = document.getElementById("stat-wind");
+const weatherStats = document.getElementById("weather-stats");
+const weatherPlaceValue = createWeatherPlaceTile(weatherStats);
 
 const skinNotesInput = document.getElementById("skin-notes");
 const preferredColorsInput = document.getElementById("preferred-colors");
@@ -116,12 +118,70 @@ btnSaveProfile.addEventListener("click", () => {
   generateOutfit(false);
 });
 
+// The weather API resolves the GPS fix to a city name, so the card can say
+// which place its values belong to. The tile reuses the stat-box styling of the
+// strip underneath, which keeps the two blocks visually identical.
+function createWeatherPlaceTile(strip) {
+  const box = document.createElement("div");
+  box.className = "stat-box";
+
+  const label = document.createElement("div");
+  label.className = "stat-label";
+  label.append(createPinIcon(), "Stadt");
+
+  const value = document.createElement("div");
+  value.className = "stat-value";
+  value.setAttribute("aria-live", "polite");
+  value.textContent = "–";
+
+  box.append(label, value);
+  strip.before(box);
+  return value;
+}
+
+function createPinIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute(
+    "d",
+    "M12 21c4-3.8 6.2-7 6.2-10.2a6.2 6.2 0 1 0-12.4 0C5.8 14 8 17.2 12 21Z"
+  );
+
+  const dot = document.createElementNS(ns, "circle");
+  dot.setAttribute("cx", "12");
+  dot.setAttribute("cy", "10.7");
+  dot.setAttribute("r", "2.3");
+
+  svg.append(path, dot);
+  return svg;
+}
+
+// Without a resolved place the tile stays neutral instead of inventing one.
+function weatherCity(weather) {
+  return typeof weather?.city === "string" ? weather.city.trim() : "";
+}
+
+function describeWeather(weather) {
+  const city = weatherCity(weather);
+  return `Wetter ${city ? `in ${city}` : "an deinem Standort"}: ${weather.apparentTemperatureC}°C gefühlt, ${weather.precipitationMm} mm Regen, ${weather.windSpeedKmh} km/h Wind`;
+}
+
 function updateWeatherUI(data) {
   currentWeather = data;
   statTemp.textContent = `${data.temperatureC}°C`;
   statFeels.textContent = `${data.apparentTemperatureC}°C`;
   statRain.textContent = `${data.precipitationMm} mm`;
   statWind.textContent = `${data.windSpeedKmh} km/h`;
+  weatherPlaceValue.textContent = weatherCity(data) || "Aktueller Standort";
   weatherPill.replaceChildren();
   const temp = document.createElement("strong");
   temp.textContent = `${data.apparentTemperatureC}°C`;
@@ -565,7 +625,7 @@ function generateOutfit(randomize = false) {
   }
 
   outfitContext.textContent = currentWeather
-    ? `Wetter: ${currentWeather.apparentTemperatureC}°C gefühlt, ${currentWeather.precipitationMm} mm Regen, ${currentWeather.windSpeedKmh} km/h Wind · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]} · Farbharmonie aktiv`
+    ? `${describeWeather(currentWeather)} · Ziel-Wärme: ${WARMTH_LABELS[targetWarmth]} · Farbharmonie aktiv`
     : `Kein Standort-Wetter geladen (Standard: ${WARMTH_LABELS[targetWarmth]}) · Farbharmonie aktiv`;
 
   // DOM nodes + textContent instead of innerHTML, so wardrobe labels and colors
