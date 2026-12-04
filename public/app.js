@@ -469,6 +469,21 @@ function addReason(reasons, group, text, points) {
   if (reasons) reasons.push({ group, text, points });
 }
 
+// One weight table for the score and the explanation: a branch reads its value
+// from here instead of repeating a literal next to the addReason call.
+const POINTS = {
+  warmthMatch: 10,
+  warmthNear: 4,
+  rainProof: 8,
+  windProof: 6,
+  palette: 6,
+  neutral: 3,
+  anchorSame: 4,
+  anchorPair: 5,
+  clash: -3,
+  saturated: -4
+};
+
 function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors, reasons = null) {
   const color = (item.color || "").trim().toLowerCase();
   if (!color) return 0;
@@ -476,34 +491,34 @@ function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors, re
   let bonus = 0;
 
   if (paletteColors.has(color)) {
-    bonus += 6;
-    addReason(reasons, "color", "Farbe aus deiner Palette", 6);
+    bonus += POINTS.palette;
+    addReason(reasons, "color", "Farbe aus deiner Palette", POINTS.palette);
   }
 
   const isNeutral = NEUTRAL_COLORS.has(color);
   if (isNeutral) {
-    bonus += 3;
-    addReason(reasons, "color", "Neutralton", 3);
+    bonus += POINTS.neutral;
+    addReason(reasons, "color", "Neutralton", POINTS.neutral);
   }
 
   if (anchorColor) {
     const anchorIsNeutral = NEUTRAL_COLORS.has(anchorColor);
     if (color === anchorColor) {
-      bonus += 4;
-      addReason(reasons, "color", "gleiche Farbe wie das Oberteil", 4);
+      bonus += POINTS.anchorSame;
+      addReason(reasons, "color", "gleiche Farbe wie das Oberteil", POINTS.anchorSame);
     } else if (isNeutral || anchorIsNeutral) {
-      bonus += 5;
-      addReason(reasons, "color", `passt zu „${anchorColor}“`, 5);
+      bonus += POINTS.anchorPair;
+      addReason(reasons, "color", `passt zu „${anchorColor}“`, POINTS.anchorPair);
     } else {
-      bonus -= 3;
-      addReason(reasons, "color", `Farbkollision mit „${anchorColor}“`, -3);
+      bonus += POINTS.clash;
+      addReason(reasons, "color", `Farbkollision mit „${anchorColor}“`, POINTS.clash);
     }
   }
 
   const nonNeutralCount = pickedColors.filter((c) => !NEUTRAL_COLORS.has(c)).length;
   if (!isNeutral && nonNeutralCount >= 1) {
-    bonus -= 4;
-    addReason(reasons, "color", "zu viele kräftige Farben", -4);
+    bonus += POINTS.saturated;
+    addReason(reasons, "color", "zu viele kräftige Farben", POINTS.saturated);
   }
 
   return bonus;
@@ -524,26 +539,26 @@ function scoreItem(item, targetWarmth, weather, context, jitter = 0, reasons = n
   const targetLabel = WARMTH_LABELS[targetWarmth] || targetWarmth;
 
   if (item.warmth === targetWarmth) {
-    score += 10;
-    addReason(reasons, "warmth", `Wärme-Treffer (Ziel: ${targetLabel})`, 10);
+    score += POINTS.warmthMatch;
+    addReason(reasons, "warmth", `Wärme-Treffer (Ziel: ${targetLabel})`, POINTS.warmthMatch);
   } else if (
     (targetWarmth === "medium" && (item.warmth === "light" || item.warmth === "warm")) ||
     (targetWarmth !== "medium" && item.warmth === "medium")
   ) {
-    score += 4;
-    addReason(reasons, "warmth", `Wärme fast passend (Ziel: ${targetLabel})`, 4);
+    score += POINTS.warmthNear;
+    addReason(reasons, "warmth", `Wärme fast passend (Ziel: ${targetLabel})`, POINTS.warmthNear);
   }
 
   const isRainy = (weather?.precipitationMm || 0) > 0.2;
   const isWindy = (weather?.windSpeedKmh || 0) >= 25;
 
   if (isRainy && item.weatherProof === "rain") {
-    score += 8;
-    addReason(reasons, "weather", `regensicher (${weather.precipitationMm} mm Regen)`, 8);
+    score += POINTS.rainProof;
+    addReason(reasons, "weather", `regensicher (${weather.precipitationMm} mm Regen)`, POINTS.rainProof);
   }
   if (isWindy && (item.weatherProof === "wind" || item.weatherProof === "rain")) {
-    score += 6;
-    addReason(reasons, "weather", `windsicher (${weather.windSpeedKmh} km/h)`, 6);
+    score += POINTS.windProof;
+    addReason(reasons, "weather", `windsicher (${weather.windSpeedKmh} km/h)`, POINTS.windProof);
   }
 
   score += getColorHarmonyBonus(
@@ -576,10 +591,17 @@ function pickBest(items, category, targetWarmth, weather, context, randomize) {
   scored.sort((a, b) => b.score - a.score);
 
   const winner = scored[0];
-  if (!winner.reasons.length) {
+  // A piece whose only reasons are deductions still needs the reason it is in
+  // the outfit at all; a positive reason already answers that on its own.
+  if (!winner.reasons.some((reason) => reason.points > 0)) {
     winner.reasons.push({
       group: "context",
-      text: candidates.length === 1 ? "einziges Teil dieser Kategorie" : "meiste Punkte im Vergleich",
+      text:
+        candidates.length === 1
+          ? "einziges Teil dieser Kategorie"
+          : winner.reasons.length
+            ? "trotz Abzügen die beste Option"
+            : "meiste Punkte im Vergleich",
       points: 0
     });
   }
@@ -621,6 +643,12 @@ function renderOutfitItems(picked) {
 
 const REASON_GROUP_ORDER = ["warmth", "weather", "color", "context"];
 
+function formatPoints(points) {
+  if (points > 0) return `+${points}`;
+  if (points < 0) return `−${Math.abs(points)}`;
+  return "";
+}
+
 // One sentence per scoring area (warmth / weather / colour) instead of a single
 // run-on line; the signed point value stays visible because it is what was
 // awarded — positive and negative reasons together add up to the score.
@@ -629,13 +657,9 @@ function summarizeReasons(reasons) {
 
   for (const reason of reasons) {
     const list = groups.get(reason.group) || [];
-    const points =
-      reason.points > 0
-        ? `+${reason.points}`
-        : reason.points < 0
-          ? `−${Math.abs(reason.points)}`
-          : "";
-    list.push(points ? `${reason.text} ${points}` : reason.text);
+    const text = reason.points < 0 ? `Abzug: ${reason.text}` : reason.text;
+    const points = formatPoints(reason.points);
+    list.push(points ? `${text} ${points}` : text);
     groups.set(reason.group, list);
   }
 
