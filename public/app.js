@@ -462,9 +462,9 @@ function getPaletteFromProfile(profile) {
   return colors;
 }
 
-// Explanations are recorded by the very branches that award the points, so the
-// "why" can never drift from the score. Without a `reasons` array (the default)
-// nothing is recorded and the score is unchanged.
+// Explanations are recorded in the same branch that awards the points, so a
+// reason can never describe a rule the score does not apply. Without a
+// `reasons` array (the default) nothing is recorded and the score is unchanged.
 function addReason(reasons, group, text, points) {
   if (reasons) reasons.push({ group, text, points });
 }
@@ -496,12 +496,14 @@ function getColorHarmonyBonus(item, anchorColor, pickedColors, paletteColors, re
       addReason(reasons, "color", `passt zu „${anchorColor}“`, 5);
     } else {
       bonus -= 3;
+      addReason(reasons, "color", `Farbkollision mit „${anchorColor}“`, -3);
     }
   }
 
   const nonNeutralCount = pickedColors.filter((c) => !NEUTRAL_COLORS.has(c)).length;
   if (!isNeutral && nonNeutralCount >= 1) {
     bonus -= 4;
+    addReason(reasons, "color", "zu viele kräftige Farben", -4);
   }
 
   return bonus;
@@ -620,13 +622,20 @@ function renderOutfitItems(picked) {
 const REASON_GROUP_ORDER = ["warmth", "weather", "color", "context"];
 
 // One sentence per scoring area (warmth / weather / colour) instead of a single
-// run-on line; the point value stays visible because it is what was awarded.
+// run-on line; the signed point value stays visible because it is what was
+// awarded — positive and negative reasons together add up to the score.
 function summarizeReasons(reasons) {
   const groups = new Map();
 
   for (const reason of reasons) {
     const list = groups.get(reason.group) || [];
-    list.push(reason.points > 0 ? `${reason.text} +${reason.points}` : reason.text);
+    const points =
+      reason.points > 0
+        ? `+${reason.points}`
+        : reason.points < 0
+          ? `−${Math.abs(reason.points)}`
+          : "";
+    list.push(points ? `${reason.text} ${points}` : reason.text);
     groups.set(reason.group, list);
   }
 
@@ -636,12 +645,10 @@ function summarizeReasons(reasons) {
 }
 
 function renderOutfitWhy(picked) {
-  if (!picked.length) return null;
-
   const block = document.createElement("div");
   block.className = "outfit-why";
 
-  const heading = document.createElement("p");
+  const heading = document.createElement("h4");
   heading.className = "why-heading";
   heading.textContent = "Warum diese Teile?";
 
@@ -728,9 +735,7 @@ function generateOutfit(randomize = false) {
 
   // DOM nodes + textContent instead of innerHTML, so wardrobe labels and colors
   // (user input) are never parsed as HTML.
-  outfitResult.replaceChildren(
-    ...[renderOutfitItems(picked), renderOutfitWhy(picked)].filter(Boolean)
-  );
+  outfitResult.replaceChildren(renderOutfitItems(picked), renderOutfitWhy(picked));
 }
 
 btnGenerateOutfit.addEventListener("click", () => generateOutfit(false));
